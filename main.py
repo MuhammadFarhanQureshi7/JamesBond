@@ -10,10 +10,12 @@ from pathlib import Path
 import yaml
 
 import storage.db as db
-from decision import rules, supervisor
+from decision import rules
+from decision import supervisor
 from decision.strategies import meanrev, trendfollow
 from execution import orders
 from market.engine import build_exchange, fetch_snapshot
+from report import event_brief
 from report.daily import generate as daily_report
 from report.discord import send_startup, send_trade_alert
 from risk import guard
@@ -83,9 +85,10 @@ def _fire_daily_briefing(exchange, cfg: dict, label: str = "scheduled"):
 def run_cycle(exchange, cfg: dict, cycle: int):
     pairs = cfg.get("pairs", [])
     candle_cfg = cfg.get("candles", {})
-    timeframe = candle_cfg.get("timeframe", "15m")
+    timeframe = candle_cfg.get("timeframe", "4h")
     limit = candle_cfg.get("limit", 250)
     strategy_name = cfg.get("bot", {}).get("strategy", "crossover")
+    decision_mode = cfg.get("bot", {}).get("decision_mode", "rules")
     strategy_fn = _STRATEGY_MAP.get(strategy_name, rules.evaluate)
     regime_filter = cfg.get("strategy_options", {}).get("regime_filter", False)
 
@@ -120,17 +123,30 @@ def run_cycle(exchange, cfg: dict, cycle: int):
         if signal == "HOLD":
             continue
 
-        # ── 3. Supervisor veto check ───────────────────────────────────────────
-        sv_result = supervisor.review(signal, snapshot)
-        if not sv_result["approved"]:
+        # ── 3. Supervisor review (hybrid mode only; fail-open) ─────────────────
+        if decision_mode == "hybrid":
+            events = event_brief.load_cache()
+            sv_verdict = supervisor.consult(signal, snapshot, events)
+        else:
+            sv_verdict = {"action": "approve", "reason": "rules-mode: supervisor bypassed"}
+
+        db.log_supervisor(symbol, signal, sv_verdict["action"], sv_verdict["reason"])
+        sv_action = sv_verdict["action"]
+
+        if sv_action == "veto":
             logger.info(
                 "James Bond | cycle %d | %s | supervisor VETO: %s",
-                cycle, symbol, sv_result["reason"],
+                cycle, symbol, sv_verdict["reason"],
             )
-            db.log_veto(symbol, signal, "supervisor", sv_result["reason"])
+            db.log_veto(symbol, signal, "supervisor", sv_verdict["reason"])
             continue
 
-        size_mult = sv_result.get("size_multiplier", 1.0)
+        size_mult = 0.5 if sv_action == "reduce" else 1.0
+        if sv_action == "reduce":
+            logger.info(
+                "James Bond | cycle %d | %s | supervisor REDUCE (half size): %s",
+                cycle, symbol, sv_verdict["reason"],
+            )
 
         # ── 4. Risk guard ──────────────────────────────────────────────────────
         risk_result = guard.approve_trade(signal, symbol, snapshot, usdt_balance, cfg)
@@ -164,7 +180,10 @@ def run_cycle(exchange, cfg: dict, cycle: int):
                 qty=fill["qty"],
                 price=avg_price,
                 stop_loss=stop_loss,
-                reason=f"strategy={strategy_name} | cycle {cycle}",
+                reason=(
+                    f"strategy={strategy_name} | cycle {cycle} | "
+                    f"supervisor={sv_action}: {sv_verdict['reason']}"
+                ),
             )
 
         elif signal == "SELL":
@@ -203,7 +222,10 @@ def run_cycle(exchange, cfg: dict, cycle: int):
                 qty=pos["qty"],
                 price=avg_price,
                 stop_loss=0.0,
-                reason=f"strategy={strategy_name} exit | pnl {pnl_usdt:+.4f} USDT | cycle {cycle}",
+                reason=(
+                    f"strategy={strategy_name} exit | pnl {pnl_usdt:+.4f} USDT | cycle {cycle} | "
+                    f"supervisor={sv_action}: {sv_verdict['reason']}"
+                ),
             )
 
 
@@ -236,12 +258,19 @@ def main():
     )
 
     last_briefing_date: date | None = None
+    last_event_fetch_date: date | None = None
     cycle = 0
 
     try:
         while True:
             cycle += 1
             now = datetime.now()
+
+            # ── Daily event brief (once per day after 08:00) ──────────────────
+            if event_brief.should_refresh(last_event_fetch_date):
+                last_event_fetch_date = date.today()
+                logger.info("James Bond | event brief refresh triggered")
+                event_brief.fetch_and_cache()
 
             # ── Scheduled 22:00 daily briefing (once per day) ─────────────────
             if now.hour == BRIEFING_HOUR and last_briefing_date != now.date():

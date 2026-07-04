@@ -58,6 +58,16 @@ def init():
                 pnl_pct         REAL,
                 status          TEXT    NOT NULL DEFAULT 'open'  -- open | closed | stopped
             );
+
+            CREATE TABLE IF NOT EXISTS supervisor_log (
+                id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                bot         TEXT    NOT NULL DEFAULT 'James Bond',
+                ts          TEXT    NOT NULL,
+                symbol      TEXT    NOT NULL,
+                signal      TEXT    NOT NULL,
+                action      TEXT    NOT NULL,   -- approve | veto | reduce
+                reason      TEXT
+            );
         """)
     # Migrate: add reason column to existing databases that pre-date this field.
     with _conn() as con:
@@ -77,6 +87,15 @@ def log_signal(snapshot: dict, signal: str, reason: str = ""):
             (ts, snapshot["symbol"], signal, reason or None,
              snapshot.get("ema9"), snapshot.get("ema21"),
              snapshot.get("rsi"), snapshot.get("atr"), snapshot.get("close")),
+        )
+
+
+def log_supervisor(symbol: str, signal: str, action: str, reason: str):
+    ts = datetime.utcnow().isoformat()
+    with _conn() as con:
+        con.execute(
+            "INSERT INTO supervisor_log (ts, symbol, signal, action, reason) VALUES (?,?,?,?,?)",
+            (ts, symbol, signal, action, reason),
         )
 
 

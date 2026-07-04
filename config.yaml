@@ -2,7 +2,7 @@ bot:
   name: "James Bond"
   version: "1.0.0"
   cycle_interval_seconds: 60   # how often main loop runs (testnet, so fast is fine)
-  decision_mode: rules          # rules | hybrid
+  decision_mode: hybrid         # rules | hybrid  (hybrid: Claude supervisor on BUY/SELL)
   strategy: trendfollow         # crossover | meanrev | trendfollow  [FROZEN brain: e9e75d3]
 
 exchange:

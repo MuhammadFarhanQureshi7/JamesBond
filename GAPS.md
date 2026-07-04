@@ -31,7 +31,13 @@ on the same 4y OOS split.
    crash/restart recovery before that.
    Status: OPEN — closes at VPS deployment.
 
-6. UNKNOWN UNKNOWNS — acknowledged.
+6. SUPERVISOR FAIL-OPEN — Claude outage silently removes the veto layer.
+   Any subprocess timeout, non-zero exit, or parse failure logs a WARNING and
+   returns approve. The strategy is validated standalone; supervisor is additive.
+   Risk guard remains final authority regardless.
+   Status: ACCEPTED by design. Logged per call so outages are visible in bot.log.
+
+7. UNKNOWN UNKNOWNS — acknowledged.
    Mitigation: vol-targeted sizing (compresses in high-vol), -3% daily halt,
    withdrawals-disabled API key, capital last. Architecture assumes surprises.
    Status: PERMANENT POSTURE.
