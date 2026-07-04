@@ -8,6 +8,8 @@ import numpy as np
 import pandas as pd
 from dotenv import load_dotenv
 
+from market.retry import ccxt_call
+
 load_dotenv()
 logger = logging.getLogger(__name__)
 
@@ -79,7 +81,7 @@ def fetch_snapshot(exchange: ccxt.binance, symbol: str, timeframe: str, limit: i
     Returns None on failure so the caller defaults to HOLD.
     """
     try:
-        ohlcv = exchange.fetch_ohlcv(symbol, timeframe=timeframe, limit=limit)
+        ohlcv = ccxt_call(exchange.fetch_ohlcv, symbol, timeframe=timeframe, limit=limit)
         if len(ohlcv) < 50:
             logger.warning("James Bond | %s | too few candles (%d), skipping", symbol, len(ohlcv))
             return None
@@ -131,7 +133,7 @@ def fetch_snapshot(exchange: ccxt.binance, symbol: str, timeframe: str, limit: i
         # Higher-timeframe regime filter: last CLOSED daily candle's EMA200
         if regime_filter:
             try:
-                daily_ohlcv = exchange.fetch_ohlcv(symbol, "1d", limit=250)
+                daily_ohlcv = ccxt_call(exchange.fetch_ohlcv, symbol, "1d", limit=250)
                 if len(daily_ohlcv) >= 2:
                     ddf = pd.DataFrame(
                         daily_ohlcv,

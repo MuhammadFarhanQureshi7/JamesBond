@@ -19,13 +19,13 @@ def _query(target_date: str) -> dict:
     con = sqlite3.connect(DB_PATH)
     con.row_factory = sqlite3.Row
 
-    trades  = con.execute("SELECT * FROM trades WHERE DATE(ts_open)=?", (target_date,)).fetchall()
+    trades  = con.execute("SELECT * FROM trades WHERE DATE(datetime(ts_open, 'localtime'))=?", (target_date,)).fetchall()
     signals = con.execute(
-        "SELECT signal, COUNT(*) as cnt FROM signals WHERE DATE(ts)=? GROUP BY signal",
+        "SELECT signal, COUNT(*) as cnt FROM signals WHERE DATE(datetime(ts, 'localtime'))=? GROUP BY signal",
         (target_date,),
     ).fetchall()
     vetoes  = con.execute(
-        "SELECT COUNT(*) as cnt FROM vetoes WHERE DATE(ts)=?", (target_date,)
+        "SELECT COUNT(*) as cnt FROM vetoes WHERE DATE(datetime(ts, 'localtime'))=?", (target_date,)
     ).fetchone()
     con.close()
 

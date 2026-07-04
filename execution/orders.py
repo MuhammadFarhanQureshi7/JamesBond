@@ -1,8 +1,14 @@
 """Order execution: market orders with stop-loss, fill confirmation."""
 
 import logging
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import ccxt
+
+from market.retry import ccxt_call
 
 logger = logging.getLogger(__name__)
 
@@ -71,7 +77,7 @@ def place_sell(exchange: ccxt.binance, symbol: str, qty: float) -> dict | None:
 def _confirm_fill(exchange: ccxt.binance, symbol: str, order_id: str) -> dict:
     """Fetch order by id to confirm fill details. Falls back to empty dict on error."""
     try:
-        return exchange.fetch_order(order_id, symbol)
+        return ccxt_call(exchange.fetch_order, order_id, symbol)
     except Exception as exc:
         logger.warning("James Bond | %s | could not confirm fill for %s: %s", symbol, order_id, exc)
         return {}

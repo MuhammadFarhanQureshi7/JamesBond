@@ -8,6 +8,14 @@ Backtest result: PF_ts 3.30, 96 trades, 4y OOS window (BTC/USDT + ETH/USDT).
 Do not change any of these four knobs without a full backtest showing improvement
 on the same 4y OOS split.
 
+0. TIMEZONE CONSISTENCY — fixed in hardening session. All timestamps stored in
+   UTC (`datetime.utcnow().isoformat()`). All SQL date-range queries use
+   `DATE(datetime(ts, 'localtime'))` so the reporting "day" is always the
+   user's local date. `tests/test_timezone.py` verifies correct midnight
+   attribution. `date.today()` / `datetime.now()` calls in Python code are
+   intentionally local — consistent with the SQL modifier.
+   Status: CLOSED.
+
 1. IDEALIZED FILLS — backtest assumes fee+0.05% slippage; real books are thinner.
    Mitigation: endurance run measures real fill vs backtest assumption per trade.
    Status: OPEN — closes with endurance-run fill report.
@@ -29,7 +37,15 @@ on the same 4y OOS split.
 5. LAPTOP FRAGILITY — Windows sleep/reboot/load-shedding kills the bot.
    Mitigation: VPS migration at endurance phase; hardening session adds
    crash/restart recovery before that.
-   Status: OPEN — closes at VPS deployment.
+   Status: PARTIALLY CLOSED — hardening session built crash/restart safety
+   (crash-loop protection, watchdog run_forever.sh, state reconciliation on
+   startup, 6-hour heartbeat, yellow Discord warning after 3 consecutive
+   network-skipped cycles). VPS migration remains open; closes fully at
+   VPS deployment.
+   VPS deployment note: all day-boundary logic (daily report, 22:00 briefing,
+   daily-halt reset, event-brief refresh) depends on OS local timezone. VPS
+   must run `timedatectl set-timezone Asia/Karachi` before first bot start,
+   and verify with `date`. Without this, all boundaries shift to UTC silently.
 
 6. SUPERVISOR FAIL-OPEN — Claude outage silently removes the veto layer.
    Any subprocess timeout, non-zero exit, or parse failure logs a WARNING and

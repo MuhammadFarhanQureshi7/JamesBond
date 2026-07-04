@@ -78,6 +78,15 @@ def init():
     logger.info("James Bond | db | initialised at %s", DB_PATH.resolve())
 
 
+def get_open_positions() -> list:
+    """Return all trades currently marked open, with their details."""
+    with _conn() as con:
+        rows = con.execute(
+            "SELECT id, symbol, qty, entry_price, stop_loss FROM trades WHERE status='open'",
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+
 def log_signal(snapshot: dict, signal: str, reason: str = ""):
     ts = datetime.utcnow().isoformat()
     with _conn() as con:

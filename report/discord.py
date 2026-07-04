@@ -9,9 +9,10 @@ from dotenv import load_dotenv
 load_dotenv()
 logger = logging.getLogger(__name__)
 
-COLOR_GREEN = 0x2ECC71   # positive / zero P&L
-COLOR_RED   = 0xE74C3C   # negative P&L
-COLOR_GREY  = 0x95A5A6   # neutral / status
+COLOR_GREEN  = 0x2ECC71   # positive / zero P&L
+COLOR_RED    = 0xE74C3C   # negative P&L
+COLOR_GREY   = 0x95A5A6   # neutral / status
+COLOR_YELLOW = 0xF39C12   # warnings
 
 
 def send_embed(title: str, fields: list[dict], color: int, footer: str = "") -> bool:
