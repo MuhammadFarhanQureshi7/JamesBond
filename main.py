@@ -11,11 +11,18 @@ import yaml
 
 import storage.db as db
 from decision import rules, supervisor
+from decision.strategies import meanrev, trendfollow
 from execution import orders
 from market.engine import build_exchange, fetch_snapshot
 from report.daily import generate as daily_report
 from report.discord import send_startup, send_trade_alert
 from risk import guard
+
+_STRATEGY_MAP = {
+    "crossover":   rules.evaluate,
+    "meanrev":     meanrev.evaluate,
+    "trendfollow": trendfollow.evaluate,
+}
 
 # ── Logging setup ──────────────────────────────────────────────────────────────
 Path("logs").mkdir(exist_ok=True)
@@ -77,7 +84,10 @@ def run_cycle(exchange, cfg: dict, cycle: int):
     pairs = cfg.get("pairs", [])
     candle_cfg = cfg.get("candles", {})
     timeframe = candle_cfg.get("timeframe", "15m")
-    limit = candle_cfg.get("limit", 100)
+    limit = candle_cfg.get("limit", 250)
+    strategy_name = cfg.get("bot", {}).get("strategy", "crossover")
+    strategy_fn = _STRATEGY_MAP.get(strategy_name, rules.evaluate)
+    regime_filter = cfg.get("strategy_options", {}).get("regime_filter", False)
 
     halted, halt_reason = guard.is_halted()
     if halted:
@@ -91,16 +101,16 @@ def run_cycle(exchange, cfg: dict, cycle: int):
         logger.info("James Bond | cycle %d | processing %s", cycle, symbol)
 
         # ── 1. Fetch market data ───────────────────────────────────────────────
-        snapshot = fetch_snapshot(exchange, symbol, timeframe, limit)
+        snapshot = fetch_snapshot(exchange, symbol, timeframe, limit, regime_filter=regime_filter)
         if snapshot is None:
             logger.warning("James Bond | cycle %d | %s | fetch failed → HOLD", cycle, symbol)
             db.log_signal({"symbol": symbol}, "HOLD")
             continue
 
-        # ── 2. Rule-based signal ───────────────────────────────────────────────
-        signal = rules.evaluate(snapshot)
+        # ── 2. Strategy signal ────────────────────────────────────────────────
+        signal = strategy_fn(snapshot)
         db.log_signal(snapshot, signal)
-        logger.info("James Bond | cycle %d | %s | signal: %s", cycle, symbol, signal)
+        logger.info("James Bond | cycle %d | %s | signal: %s [%s]", cycle, symbol, signal, strategy_name)
 
         if signal == "HOLD":
             continue
@@ -149,7 +159,7 @@ def run_cycle(exchange, cfg: dict, cycle: int):
                 qty=fill["qty"],
                 price=avg_price,
                 stop_loss=stop_loss,
-                reason=f"EMA crossover + RSI filter | cycle {cycle}",
+                reason=f"strategy={strategy_name} | cycle {cycle}",
             )
 
         elif signal == "SELL":
@@ -188,7 +198,7 @@ def run_cycle(exchange, cfg: dict, cycle: int):
                 qty=pos["qty"],
                 price=avg_price,
                 stop_loss=0.0,
-                reason=f"EMA crossover exit | pnl {pnl_usdt:+.4f} USDT | cycle {cycle}",
+                reason=f"strategy={strategy_name} exit | pnl {pnl_usdt:+.4f} USDT | cycle {cycle}",
             )
 
 
@@ -198,18 +208,19 @@ def main():
     bot_cfg        = cfg.get("bot", {})
     cycle_interval = bot_cfg.get("cycle_interval_seconds", 60)
     decision_mode  = bot_cfg.get("decision_mode", "rules")
+    strategy_name  = bot_cfg.get("strategy", "crossover")
     pairs          = cfg.get("pairs", [])
 
     db.init()
     exchange = build_exchange()
 
     logger.info(
-        "James Bond | config loaded | pairs=%s interval=%ds mode=%s",
-        pairs, cycle_interval, decision_mode,
+        "James Bond | config loaded | pairs=%s interval=%ds mode=%s strategy=%s",
+        pairs, cycle_interval, decision_mode, strategy_name,
     )
 
     # Startup Discord embed
-    send_startup(mode=decision_mode, pairs=pairs, interval_s=cycle_interval)
+    send_startup(mode=f"{decision_mode}/{strategy_name}", pairs=pairs, interval_s=cycle_interval)
 
     last_briefing_date: date | None = None
     cycle = 0

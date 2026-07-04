@@ -117,12 +117,21 @@ def approve_trade(
     stop_loss_price = close - sl_atr_mult * atr if signal == "BUY" else 0.0
 
     # 6. Position size
-    trade_value = usdt_balance * max_size_pct
+    sizing_mode = risk_cfg.get("sizing_mode", "flat")
+    if sizing_mode == "vol_target":
+        target_risk_pct = risk_cfg.get("target_risk_pct", 0.00025)
+        atr_pct = atr / close
+        raw_pct = target_risk_pct / atr_pct if atr_pct > 0 else max_size_pct
+        size_pct = max(0.005, min(0.03, raw_pct))
+    else:
+        size_pct = max_size_pct
+    trade_value = usdt_balance * size_pct
     qty = trade_value / close
 
     logger.info(
-        "James Bond | %s | risk guard APPROVED signal=%s qty=%.6f stop_loss=%.4f",
-        symbol, signal, qty, stop_loss_price,
+        "James Bond | %s | risk guard APPROVED signal=%s qty=%.6f "
+        "stop_loss=%.4f sizing=%s size_pct=%.2f%%",
+        symbol, signal, qty, stop_loss_price, sizing_mode, size_pct * 100,
     )
     return {
         "approved": True,
