@@ -31,6 +31,7 @@ def evaluate(snapshot: dict) -> str:
 
     if any(v is None or math.isnan(v) for v in (close, ema200, don55_high, don20_low)):
         logger.debug("James Bond | %s | trendfollow | NaN indicator — HOLD", symbol)
+        snapshot["_hold_reason"] = "indicators not ready"
         return SIGNAL_HOLD
 
     if close > don55_high and close > ema200:
@@ -40,6 +41,7 @@ def evaluate(snapshot: dict) -> str:
                 "James Bond | %s | trendfollow BUY suppressed: close=%.4f <= daily_ema200=%.4f",
                 symbol, close, daily_ema200,
             )
+            snapshot["_hold_reason"] = "suppressed below daily EMA200"
             return SIGNAL_HOLD
         logger.info(
             "James Bond | %s | trendfollow BUY  close=%.4f > don55=%.4f, ema200=%.4f",
@@ -54,4 +56,5 @@ def evaluate(snapshot: dict) -> str:
         )
         return SIGNAL_SELL
 
+    snapshot["_hold_reason"] = "no breakout"
     return SIGNAL_HOLD

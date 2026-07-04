@@ -25,6 +25,7 @@ def init():
                 ts          TEXT    NOT NULL,
                 symbol      TEXT    NOT NULL,
                 signal      TEXT    NOT NULL,
+                reason      TEXT,
                 ema9        REAL,
                 ema21       REAL,
                 rsi         REAL,
@@ -58,16 +59,22 @@ def init():
                 status          TEXT    NOT NULL DEFAULT 'open'  -- open | closed | stopped
             );
         """)
+    # Migrate: add reason column to existing databases that pre-date this field.
+    with _conn() as con:
+        try:
+            con.execute("ALTER TABLE signals ADD COLUMN reason TEXT")
+        except Exception:
+            pass  # column already exists
     logger.info("James Bond | db | initialised at %s", DB_PATH.resolve())
 
 
-def log_signal(snapshot: dict, signal: str):
+def log_signal(snapshot: dict, signal: str, reason: str = ""):
     ts = datetime.utcnow().isoformat()
     with _conn() as con:
         con.execute(
-            "INSERT INTO signals (ts, symbol, signal, ema9, ema21, rsi, atr, close) "
-            "VALUES (?,?,?,?,?,?,?,?)",
-            (ts, snapshot["symbol"], signal,
+            "INSERT INTO signals (ts, symbol, signal, reason, ema9, ema21, rsi, atr, close) "
+            "VALUES (?,?,?,?,?,?,?,?,?)",
+            (ts, snapshot["symbol"], signal, reason or None,
              snapshot.get("ema9"), snapshot.get("ema21"),
              snapshot.get("rsi"), snapshot.get("atr"), snapshot.get("close")),
         )

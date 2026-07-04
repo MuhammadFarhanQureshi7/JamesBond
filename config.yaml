@@ -3,7 +3,7 @@ bot:
   version: "1.0.0"
   cycle_interval_seconds: 60   # how often main loop runs (testnet, so fast is fine)
   decision_mode: rules          # rules | hybrid
-  strategy: crossover           # crossover | meanrev | trendfollow
+  strategy: trendfollow         # crossover | meanrev | trendfollow  [FROZEN brain: e9e75d3]
 
 exchange:
   id: binance
@@ -15,7 +15,7 @@ pairs:
   - ETH/USDT
 
 candles:
-  timeframe: 15m
+  timeframe: 4h
   limit: 250                    # EMA200 needs warmup; 250 >= 200 + safety margin
 
 indicators:
@@ -25,7 +25,7 @@ indicators:
   atr_period: 14
 
 risk:
-  sizing_mode: flat              # flat | vol_target
+  sizing_mode: vol_target        # flat | vol_target  [FROZEN brain: e9e75d3]
   max_position_size_pct: 0.02   # flat mode: fixed 2% per trade
   target_risk_pct: 0.00025      # vol_target mode: size = target/atr_pct, clamped [0.5%,3%]; 0.00025 maps ~1.2% atr -> ~2% sizing
   stop_loss_atr_multiplier: 1.5
@@ -40,7 +40,7 @@ logging:
   level: INFO
 
 strategy_options:
-  regime_filter: false             # when true: fetch 1d candles, suppress BUY when close < daily EMA200
+  regime_filter: true              # fetch 1d candles, suppress BUY when close < daily EMA200  [FROZEN brain: e9e75d3]
 
 backtest:
   years: 4                        # data window; cache files tagged e.g. BTC_USDT_1h_4y.csv

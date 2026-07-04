@@ -1,6 +1,13 @@
 # James Bond | Known Gaps & Mitigation Tracker
 Rule: no gap gets closed silently, none gets forgotten. Review before every phase gate.
 
+## Brain
+Frozen at commit e9e75d3: strategy=trendfollow, timeframe=4h, regime_filter=true,
+sizing_mode=vol_target (target_risk_pct=0.00025, clamp [0.5%,3%]).
+Backtest result: PF_ts 3.30, 96 trades, 4y OOS window (BTC/USDT + ETH/USDT).
+Do not change any of these four knobs without a full backtest showing improvement
+on the same 4y OOS split.
+
 1. IDEALIZED FILLS — backtest assumes fee+0.05% slippage; real books are thinner.
    Mitigation: endurance run measures real fill vs backtest assumption per trade.
    Status: OPEN — closes with endurance-run fill report.
@@ -8,7 +15,7 @@ Rule: no gap gets closed silently, none gets forgotten. Review before every phas
 2. RISK-GUARD MIRROR — backtest reimplements risk/guard.py; edits must touch both.
    Mitigation: any change to risk/guard.py requires same-session change to
    backtest/run.py simulate() + a note in the commit message.
-   Status: PERMANENT RULE.
+   Status: PERMANENT RULE. Last honored: vol_target sizing session (target_risk_pct=0.00025).
 
 3. THIN EDGE / SAMPLE SIZE — ~120 trades, PF_ts ~1.08. Edge is real but small.
    Mitigation: endurance gate + small first capital + monthly live-vs-backtest review.
@@ -25,6 +32,17 @@ Rule: no gap gets closed silently, none gets forgotten. Review before every phas
    Status: OPEN — closes at VPS deployment.
 
 6. UNKNOWN UNKNOWNS — acknowledged.
-   Mitigation: 2% (later vol-targeted) sizing, -3% daily halt, withdrawals-disabled
-   API key, capital last. Architecture assumes surprises.
+   Mitigation: vol-targeted sizing (compresses in high-vol), -3% daily halt,
+   withdrawals-disabled API key, capital last. Architecture assumes surprises.
    Status: PERMANENT POSTURE.
+
+---
+
+## Post-Endurance Experiment Queue
+Experiments held here until the frozen brain completes its endurance run.
+Each must beat the frozen brain on the identical 4y OOS test (same split, same
+pairs, same fees/slippage) before it is eligible to ship.
+
+| # | Experiment | Hypothesis | Gate |
+|---|-----------|------------|------|
+| 1 | Trailing stop exit variant — replace fixed ATR stop with a trail that locks in profit as price moves in favour (e.g. trail = highest_close - 1.5×ATR since entry). | Fewer premature exits in strong trend years should lift PF_ts above 3.30 without increasing max drawdown. | Must show PF_ts > 3.30 AND max_dd ≤ frozen brain on 4y OOS before merging. |

@@ -109,8 +109,13 @@ def run_cycle(exchange, cfg: dict, cycle: int):
 
         # ── 2. Strategy signal ────────────────────────────────────────────────
         signal = strategy_fn(snapshot)
-        db.log_signal(snapshot, signal)
-        logger.info("James Bond | cycle %d | %s | signal: %s [%s]", cycle, symbol, signal, strategy_name)
+        hold_reason = snapshot.get("_hold_reason", "") if signal == "HOLD" else ""
+        db.log_signal(snapshot, signal, reason=hold_reason)
+        reason_tag = f": {hold_reason}" if hold_reason else ""
+        logger.info(
+            "James Bond | cycle %d | %s | signal: %s [%s%s]",
+            cycle, symbol, signal, strategy_name, reason_tag,
+        )
 
         if signal == "HOLD":
             continue
@@ -207,20 +212,28 @@ def main():
     cfg = load_config()
     bot_cfg        = cfg.get("bot", {})
     cycle_interval = bot_cfg.get("cycle_interval_seconds", 60)
-    decision_mode  = bot_cfg.get("decision_mode", "rules")
     strategy_name  = bot_cfg.get("strategy", "crossover")
     pairs          = cfg.get("pairs", [])
+    timeframe      = cfg.get("candles", {}).get("timeframe", "4h")
+    regime_filter  = cfg.get("strategy_options", {}).get("regime_filter", False)
+    sizing_mode    = cfg.get("risk", {}).get("sizing_mode", "flat")
 
     db.init()
     exchange = build_exchange()
 
+    regime_str = "on" if regime_filter else "off"
     logger.info(
-        "James Bond | config loaded | pairs=%s interval=%ds mode=%s strategy=%s",
-        pairs, cycle_interval, decision_mode, strategy_name,
+        "James Bond | config loaded | pairs=%s interval=%ds "
+        "strategy=%s tf=%s regime_filter=%s sizing=%s",
+        pairs, cycle_interval, strategy_name, timeframe, regime_str, sizing_mode,
     )
 
     # Startup Discord embed
-    send_startup(mode=f"{decision_mode}/{strategy_name}", pairs=pairs, interval_s=cycle_interval)
+    send_startup(
+        mode=f"strategy={strategy_name} tf={timeframe} regime={regime_str} sizing={sizing_mode}",
+        pairs=pairs,
+        interval_s=cycle_interval,
+    )
 
     last_briefing_date: date | None = None
     cycle = 0
